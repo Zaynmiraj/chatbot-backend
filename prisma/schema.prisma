@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DBURI")
+}
+
+enum ChatRole {
+  user
+  bot
+}
+
+enum SessionStatus {
+  active
+  closed
+}
+
+model store {
+  id        Int       @id @default(autoincrement())
+  name      String?
+  address   String?
+  products  product[] @relation("producttostore")
+  order     Order[]   @relation("orderToStore")
+  createdAt DateTime  @default(now())
+
+  @@index([name])
+}
+
+model product {
+  id      Int     @id @default(autoincrement())
+  name    String
+  price   Decimal @db.Decimal(10, 2)
+  stock   Int     @default(0)
+  sold    Int     @default(0)
+  storeId Int
+  store   store   @relation(fields: [storeId], references: [id], name: "producttostore", onDelete: Cascade)
+
+  createdAt DateTime    @default(now())
+  items     OrderItem[] @relation("itemsToProduct")
+
+  @@unique([storeId, name]) // prevent duplicate names within a store
+  @@index([storeId])
+}
+
+model ChatSession {
+  id         String        @id @default(cuid())
+  userKey    String?
+  status     SessionStatus @default(active)
+  lastAction String?
+  state      Json?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  chats      chat[]        @relation("chatsessiontchat")
+
+  @@index([userKey, status, updatedAt])
+}
+
+model chat {
+  id             Int          @id @default(autoincrement())
+  conversationId String
+  name           String?
+  message        String       @db.LongText
+  sender         ChatRole
+  receiver       ChatRole
+  sessionId      String?
+  chatSession    ChatSession? @relation(fields: [sessionId], references: [id], name: "chatsessiontchat", onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([sessionId, createdAt])
+}
+
+enum OrderStatus {
+  pending
+  processing
+  completed
+  cancelled
+}
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  storeId         Int
+  store           store       @relation(fields: [storeId], references: [id], name: "orderToStore")
+  customerName    String
+  customerPhone   String
+  customerAddress String
+  status          OrderStatus @default(pending)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  items OrderItem[]
+
+  @@index([storeId, status, createdAt])
+  @@map("orders") // avoid reserved word issues
+}
+
+model OrderItem {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  productId Int
+  quantity  Int
+  price     Float // matches your current product.price type
+  createdAt DateTime @default(now())
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product product @relation(fields: [productId], references: [id], onDelete: Restrict, name: "itemsToProduct")
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
